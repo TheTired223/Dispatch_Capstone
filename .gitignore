@@ -1,0 +1,14 @@
+# Local delivery database and SQLite sidecar files, including nested projects.
+**/data/delivery.db
+**/data/delivery.db-*
+
+# Python and Jupyter local files.
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+.env
+
+# Temporary report files.
+**/output/pdf/*.tmp.pdf
+**/output/pdf/_*preview*.png
