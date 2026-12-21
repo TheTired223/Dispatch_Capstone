@@ -1,7 +1,7 @@
 # MoveEasy Dispatch Capstone
 
 ## Project summary
-This project tackles the MoveEasy machine learning task and aims to help the Dispatch team identify parcels at risk of being late using machine learning algorithms.
+This project tackles the MoveEasy machine learning task and aims to help the Dispatch team identify parcels at risk of being late using machine learning algorithms. The pipeline focuses on predicting whether parcels will be late or not late at two points, before the assignment of drivers and after the assignment of drivers, to enable the Dispatch team to identify, rectify and double-check the late parcels and their responses to said late parcels. 
 
 
 ## Project details
@@ -125,25 +125,38 @@ Owing to the fact that lateness was a more significant issue with delivered parc
 
 All imputation, scaling and encoding are fitted on the training set only. Numeric features are standard-scaled and categorical features are one-hot encoded.
 
-### Modelling
-- **Two models:**
-  - **Pre-assignment:** order details only.
-  - **Post-assignment:** adds driver experience, rookie flag, stops, stops per km and vehicle type.
-- **Chronological 80/10/10 split** by booking date, because the late rate drifts over time. Rows whose outcome was still unknown when the next period began are dropped.
-- **Imputation fitted on training data only:** weight and value by median per parcel type, other numbers by median, categories by most common value.
-- **Imbalance:** late deliveries are weighted more in training, and models are compared on PR AUC (random baseline ≈ 0.11).
-- **Recall first:** dispatch reviews the riskiest 40%; the threshold is set on validation and checked on test.
 
-#### Models used
-- Logistic Regression to act as a baseline model
-- Random Forest as a 'bagging model' 
-- XGBoost as a 'boosting model'
-(explain more)
+### Approach
+- **Features:** parcel attributes, service tier, depot, recipient postal sector, whether the recipient is in the depot's region, booking hour and day, special parcel flag, and (after assignment only) stops on route, stops per km, vehicle type and driver experience.
+- **Preprocessing** (fitted on training data only): parcel weight and value imputed with per-category medians; other numeric features imputed with the median and scaled; categorical features one-hot encoded.
+- **Validation:** time-based. The most recent 10% of bookings is the held-out test set, and `TimeSeriesSplit` cross-validation on earlier data ensures models are always validated on later data than they were trained on.
+- **Class imbalance:** Handling using class weights yielded the best results. 
+- **Models:** logistic regression (baseline), random forest (bagging) and XGBoost (boosting)
+- **Metrics:** recall (share of late deliveries caught), precision (share of flags that are truly late) and PR AUC (ranking quality across thresholds, suited to imbalanced data). Thresholds were set so each model flags a similar number of deliveries.
+- **Tuning:** hyperparameters were tuned with `RandomizedSearchCV` for the RandomForest model and `GridSearchCV` for both the Logistic Regression and XGBoost models. 
+
+### Model choice
+Three model families of increasing flexibility were compared, so that any added complexity had to justify itself against a simple baseline.
+
+| Model | Type | How it works | Why it suits this problem |
+|---|---|---|---|
+| **Logistic regression** | Linear baseline | Combines features into a weighted score, then converts it to a probability with a sigmoid function | Fast, stable and interpretable: each coefficient shows how a factor raises or lowers lateness risk. Sets the benchmark the other models must beat. |
+| **Random forest** | Bagging | Trains many deep decision trees independently on random samples of rows and features, then averages their votes | Captures non-linear effects and interactions (e.g. hour of day, stops × service tier) without manual feature design, and is robust to overfitting with little tuning. |
+| **XGBoost** | Boosting | Builds shallow trees one after another, each correcting the errors of the trees before it, with built-in regularisation | Often the strongest model for tabular data. Learns interactions precisely, handles missing values natively, and can be tuned to the strength of the signal. |
+
 
 ### Evaluation results and metrics used
-- XGBoost performed the best out of all the models with (to add results here)
 
-- The metrics chosen were Recall, Precision and PR-AUC(Precision-Recall Area Under Curve). Only 11% of deliveries are late. A model that predicts "on time" for every delivery would be 89% accurate and still miss every late one, so accuracy is not used. The metrics below all focus on the late class.
+#### Results (test set: most recent 10% of bookings)
+| Stage | Model | Test PR AUC | Test precision | Test recall |
+|---|---|---|---|---|
+| After assignment | XGBoost | 0.305 | 0.241 | 0.676 |
+| After assignment | Logistic regression | 0.301 | 0.241 | 0.675 |
+| After assignment | Random forest | 0.290 | 0.237 | 0.669 |
+| Before assignment | Logistic regression | 0.252 | 0.220 | 0.616 |
+| Before assignment | XGBoost | 0.251 | 0.220 | 0.621 |
+| Before assignment | Random forest | 0.240 | 0.213 | 0.590 |
+
 
 | Metric | What it measures | Why it was chosen |
 |---|---|---|
@@ -151,10 +164,30 @@ All imputation, scaling and encoding are fitted on the training set only. Numeri
 | **Precision** | Share of flagged deliveries that are actually late | Dispatch has limited capacity, and too many false alarms waste their time |
 | **PR-AUC** | How well the model ranks late deliveries above on-time ones, across all thresholds | Used to compare models without first picking a threshold. It suits imbalanced data better than ROC-AUC. A random model scores about 0.11, the late rate |
 
-PR-AUC is used to select the model. The flagging threshold is then set on validation data to favour recall, and recall and precision are reported on the test set.
+**Outcome and recommendation**
+- Logistic regression and XGBoost performed almost identically at both stages (e.g. test PR AUC 0.301 vs 0.305 after assignment) with XGBoost being slightly ahead, with random forest slightly behind.
+- The tie suggests the signal is mostly additive and that performance is limited by the information in the data rather than by model complexity. One-hot encoding also lets logistic regression capture uneven effects such as hour of day.
+- Random forest trails slightly because its independently built trees don't target hard cases, and random feature selection often misses the few strong predictors among many one-hot columns.
+- **XGBoost remains the better option** if richer data is added later (workload, GPS, reliable driver history), where interactions are likely to matter more.
 
-### Limitations and other considerations
-- The cause of the rising late rate is unknown, so the models may need regular retraining.
+### Business recommendations
+
+#### 1. Use risk scores to guide driver and route assignment
+- Score every order at booking with the before-assignment model, and route high-risk deliveries to lighter routes, drivers with spare capacity or more experienced drivers.
+
+#### 2. Add a pre-dispatch check
+- Re-score deliveries once drivers and routes are set, before vans leave the warehouse.
+- Review deliveries whose risk *increased* after assignment: reorder stops, rebalance overloaded routes or swap drivers while there's still time to act.
+
+#### 3. Monitor performance of the model regularly and implement regular batch training
+- Track performance of the model periodically and watch for data drift - the model may need to be adjusted regularly, such as adjusting the threshold for the late category to continue being insightful to the Dispatch team
+
+### Limitations and areas for further improvements
+
+- This project intentionally focuses on classifying parcels on their being late or not. Other concerns such as parcels being rougly handled, driver behaviour and others could be explored further to provide an even more comprehensive system for MoveEasy.
+- A model predicting the time by which the late parcels would be delayed was attempted. Though our team found it infeasible in the course of this project, having a more extensive data set could perhaps enable such a model to provide that insight and support the operations of MoveEasy even more. 
+
+
 
 
 
