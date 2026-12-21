@@ -1,18 +1,28 @@
-﻿"""Regenerate the synthetic dispatch demo from the historical training partition."""
+"""Regenerate the synthetic dispatch demo from the historical training partition."""
 from pathlib import Path
 import sys
+import yaml
 
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from sklearn.pipeline import make_pipeline
+from sklearn.linear_model import LogisticRegression
 from threadpoolctl import threadpool_limits
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 from src.data_preparation import DataPreparation
 
-sys.path.insert(0, str(ROOT.parent / "Late_Intensity/src"))
-from model_training import ModelTraining
+from src.model_training import build_models
+
+
+def demo_models(weight):
+    models = build_models(weight)
+    models["Logistic Regression"] = LogisticRegression(
+        C=0.1, class_weight="balanced", max_iter=1000
+    )
+    return models
 
 
 def simulate(train, n=100):
@@ -38,16 +48,24 @@ def simulate(train, n=100):
 
 def build():
     prep = DataPreparation()
-    raw = prep.load_deliveries(ROOT / "data/delivery.db")
+    path = ROOT / "src" / "config.yaml"
+    config = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+    raw = prep.load_deliveries(path.parent / config["database"])
     train, val, _ = prep.split_data(prep.clean_data(raw))
     demo = simulate(train)
     report = demo[["Parcel", "branch", "parcel_category", "delivery_priority", "distance_km",
                    "num_stops_on_route", "vehicle_type", "driver_experience_months"]].copy()
-    trainer = ModelTraining(prep).fit(train, val)
-    for stage, name in trainer.models:
-        pred = trainer.predict(demo, stage, name)
-        report[f"{stage} {name}"] = pred.flag
-        report[f"{stage} {name} rank"] = pred.score.rank(ascending=False, method="min").astype(int)
+    weight = (train.is_late == 0).sum() / train.is_late.sum()
+    for stage, (numeric, categorical) in prep.feature_sets.items():
+        fields = numeric + categorical
+        for name, estimator in demo_models(weight).items():
+            model = make_pipeline(prep.create_preprocessor(stage), estimator)
+            model.fit(train[fields], train.is_late)
+            scores = model.predict_proba(val[fields])[:, 1]
+            cutoff = np.quantile(scores, 1 - config["training"]["workload_fraction"])
+            demo_scores = pd.Series(model.predict_proba(demo[fields])[:, 1])
+            report[f"{stage} {name}"] = demo_scores >= cutoff
+            report[f"{stage} {name} rank"] = demo_scores.rank(ascending=False, method="min").astype(int)
 
     late = train.loc[train.is_late.eq(1)]
     promised = pd.to_datetime(raw.drop_duplicates().set_index("delivery_id").promised_delivery_datetime, format="mixed")
@@ -63,7 +81,7 @@ def build():
     report["Minutes"] = duration.predict(demo[num+cat]).round().astype(int)
     report["Severity rank"] = pd.Series(severe.predict_proba(demo[num+cat])[:, 1]).rank(ascending=False, method="min").astype(int)
     report["Severe threshold"] = round(minutes.quantile(.90))
-    report.to_csv(ROOT / "demo_predictions.csv", index=False)
+    report.to_csv(ROOT / "data" / "demo_predictions.csv", index=False)
     print(report.head(2).to_string())
 
 

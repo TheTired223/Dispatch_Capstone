@@ -1,4 +1,4 @@
-﻿"""MoveEasy client demonstration. Run with streamlit run app.py."""
+﻿"""MoveEasy client demonstration. Run with streamlit run demo_app/app.py."""
 from pathlib import Path
 
 import pandas as pd
@@ -12,9 +12,9 @@ h1,h2,h3 {color:#12394a!important;letter-spacing:-.03em}
 </style>""", unsafe_allow_html=True)
 st.badge("MOVE EASY   /   DISPATCH DEMO", color="green")
 st.title("Which parcels need a closer look?")
-path = Path(__file__).with_name("demo_predictions.csv")
+path = Path(__file__).resolve().parents[1] / "data" / "demo_predictions.csv"
 if not path.exists():
-    st.error("Demo predictions are missing. Run python build_demo.py first.")
+    st.error("Demo predictions are missing. Run python demo_app/build_demo.py first.")
     st.stop()
 df = pd.read_csv(path)
 st.caption(f"{len(df)} synthetic deliveries · Saved model predictions · No real customer records or actual outcomes")
@@ -23,7 +23,7 @@ stage = st.radio("When are you reviewing deliveries?", ["Before assignment", "Af
 after = stage == "After assignment"
 st.write("Review proposed routes before parcels leave the depot." if after else
          "Check incoming bookings before selecting drivers or planning routes.")
-models = ["XGBoost", "CatBoost", "Random Forest"]
+models = ["XGBoost", "Logistic Regression", "Random Forest"]
 keys = {m: f"{stage} {m}" for m in models}
 for col, (name, key) in zip(st.columns(3), keys.items()):
     col.metric(name, f"{df[key].sum()} to review", help="Count across the full demo batch.")

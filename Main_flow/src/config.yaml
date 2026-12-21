@@ -1,0 +1,8 @@
+# Paths are relative to this file.
+database: ../data/delivery.db
+output: ../output
+training:
+  cv_splits: 2
+  random_search_iterations: 2
+  n_jobs: 2
+  workload_fraction: 0.40  # Fraction of validation bookings to review

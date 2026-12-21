@@ -1,0 +1,7 @@
+Stage,Model,Validation PR AUC
+After assignment,Logistic regression,0.29276601602462105
+After assignment,XGBoost,0.273195406812896
+After assignment,Random Forest,0.2585292103066173
+Before assignment,Logistic regression,0.23929479919476793
+Before assignment,XGBoost,0.2176311118622703
+Before assignment,Random Forest,0.19528311810213883
