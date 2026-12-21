@@ -27,7 +27,8 @@ models = ["XGBoost", "Logistic Regression", "Random Forest"]
 keys = {m: f"{stage} {m}" for m in models}
 for col, (name, key) in zip(st.columns(3), keys.items()):
     col.metric(name, f"{df[key].sum()} to review", help="Count across the full demo batch.")
-st.caption("Review means elevated risk of lateness. Each model uses a cutoff set to flag the riskiest 40% of historical validation bookings. The number flagged here can vary.")
+fraction = df["Review fraction"].iloc[0] if "Review fraction" in df else 0.40
+st.caption(f"Review means elevated risk of lateness. Each model uses a cutoff set to flag the riskiest {fraction:.0%} of historical validation bookings. The number flagged here can vary.")
 queue, detail = st.tabs(["Dispatch list", "Compare one parcel"])
 with queue:
     a, b, c = st.columns(3)
