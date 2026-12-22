@@ -78,7 +78,7 @@ All parameters used, such as the data columns used in the machine learning model
 | Parcel type | Refrigerated 22.4%, oversized 18.4%, fragile 12.8%, standard 9.3% | Strong |
 | Delivery tier | Standard 14.0% → VIP 3.7% | Strong |
 | Depot | East 13.9% → Central 7.7% | Moderate |
-| Vehicle, payment, client, booking day | ~11% across groups | None |
+| Payment, client | ~11% across groups | None |
 
 ## Pipeline Decisions
 
@@ -140,7 +140,7 @@ Three model families of increasing flexibility were compared, so that any added 
 
 | Model | Type | How it works | Why it suits this problem |
 |---|---|---|---|
-| **Logistic regression** | Linear baseline | Combines features into a weighted score, then converts it to a probability with a sigmoid function | Fast, stable and interpretable: each coefficient shows how a factor raises or lowers lateness risk. Sets the benchmark the other models must beat. |
+| **Logistic regression** | Simple model | Combines features into a weighted score, then converts it to a probability with a sigmoid function | Fast, stable and interpretable: each coefficient shows how a factor raises or lowers lateness risk. Sets the benchmark the other models must beat. |
 | **Random forest** | Bagging | Trains many deep decision trees independently on random samples of rows and features, then averages their votes | Captures non-linear effects and interactions (e.g. hour of day, stops × service tier) without manual feature design, and is robust to overfitting with little tuning. |
 | **XGBoost** | Boosting | Builds shallow trees one after another, each correcting the errors of the trees before it, with built-in regularisation | Often the strongest model for tabular data. Learns interactions precisely, handles missing values natively, and can be tuned to the strength of the signal. |
 
